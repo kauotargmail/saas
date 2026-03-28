@@ -1,0 +1,138 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile and global settings.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "dailyLimit": { "type": "number", "description": "Global daily sending limit across all accounts." },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email"]
+    },
+    "EmailAccount": {
+      "title": "Email Account",
+      "description": "Connected email accounts for sending.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Owner's UID" },
+        "email": { "type": "string", "format": "email" },
+        "provider": { "type": "string", "enum": ["gmail", "outlook", "smtp"] },
+        "status": { "type": "string", "enum": ["active", "error", "paused"] },
+        "dailyUsage": { "type": "number" },
+        "dailyLimit": { "type": "number" },
+        "lastUsedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "provider"]
+    },
+    "Sequence": {
+      "title": "Sequence",
+      "description": "An email outreach campaign.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Owner's UID" },
+        "name": { "type": "string" },
+        "status": { "type": "string", "enum": ["draft", "active", "paused", "completed"] },
+        "senderAccountIds": { "type": "array", "items": { "type": "string" } },
+        "tracking": {
+          "type": "object",
+          "properties": {
+            "opens": { "type": "boolean" },
+            "clicks": { "type": "boolean" }
+          }
+        },
+        "sendingWindow": {
+          "type": "object",
+          "properties": {
+            "days": { "type": "array", "items": { "type": "string" } },
+            "startTime": { "type": "string" },
+            "endTime": { "type": "string" },
+            "timezone": { "type": "string" }
+          }
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "status"]
+    },
+    "SequenceStep": {
+      "title": "Sequence Step",
+      "description": "An individual email in a sequence.",
+      "type": "object",
+      "properties": {
+        "sequenceId": { "type": "string" },
+        "order": { "type": "number" },
+        "type": { "type": "string", "enum": ["initial", "follow-up"] },
+        "subject": { "type": "string" },
+        "body": { "type": "string" },
+        "delayDays": { "type": "number", "description": "Wait time before sending this follow-up." },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sequenceId", "order", "type", "subject", "body"]
+    },
+    "Lead": {
+      "title": "Lead",
+      "description": "A contact for outreach.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Owner's UID" },
+        "email": { "type": "string", "format": "email" },
+        "firstName": { "type": "string" },
+        "lastName": { "type": "string" },
+        "companyName": { "type": "string" },
+        "companySize": { "type": "string" },
+        "industry": { "type": "string" },
+        "website": { "type": "string" },
+        "confidenceScore": { "type": "number" },
+        "attributes": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email"]
+    },
+    "SequenceRecipient": {
+      "title": "Sequence Recipient",
+      "description": "Tracking a lead's progress through a sequence.",
+      "type": "object",
+      "properties": {
+        "sequenceId": { "type": "string" },
+        "leadId": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "replied", "unsubscribed", "bounced", "completed"] },
+        "currentStep": { "type": "number" },
+        "lastSentAt": { "type": "string", "format": "date-time" },
+        "nextSendAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sequenceId", "leadId", "status"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profile data."
+    },
+    "/emailAccounts/{accountId}": {
+      "schema": "EmailAccount",
+      "description": "Connected email accounts."
+    },
+    "/sequences/{sequenceId}": {
+      "schema": "Sequence",
+      "description": "Campaign sequences."
+    },
+    "/sequences/{sequenceId}/steps/{stepId}": {
+      "schema": "SequenceStep",
+      "description": "Steps within a sequence."
+    },
+    "/leads/{leadId}": {
+      "schema": "Lead",
+      "description": "Lead database."
+    },
+    "/sequenceRecipients/{recipientId}": {
+      "schema": "SequenceRecipient",
+      "description": "Recipients in sequences."
+    }
+  }
+}

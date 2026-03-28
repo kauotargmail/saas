@@ -1,0 +1,130 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: /users/{userId}
+    // Fields: uid (string), email (string), displayName (string), photoURL (string), dailyLimit (number), createdAt (timestamp)
+    //
+    // Collection: /emailAccounts/{accountId}
+    // Fields: uid (string), email (string), provider (string), status (string), dailyUsage (number), dailyLimit (number), lastUsedAt (timestamp), createdAt (timestamp)
+    //
+    // Collection: /sequences/{sequenceId}
+    // Fields: uid (string), name (string), status (string), senderAccountIds (list), tracking (map), sendingWindow (map), createdAt (timestamp)
+    //
+    // Collection: /sequences/{sequenceId}/steps/{stepId}
+    // Fields: sequenceId (string), order (number), type (string), subject (string), body (string), delayDays (number), createdAt (timestamp)
+    //
+    // Collection: /leads/{leadId}
+    // Fields: uid (string), email (string), firstName (string), lastName (string), companyName (string), companySize (string), industry (string), website (string), confidenceScore (number), attributes (map), createdAt (timestamp)
+    //
+    // Collection: /sequenceRecipients/{recipientId}
+    // Fields: sequenceId (string), leadId (string), status (string), currentStep (number), lastSentAt (timestamp), nextSendAt (timestamp), createdAt (timestamp)
+    //
+    // ===============================================================
+
+    // Helper Functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.uid;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) || request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) || request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // Domain Validators
+    function isValidUser(data) {
+      return data.uid is string && data.uid.size() > 0 &&
+             data.email is string && isValidEmail(data.email);
+    }
+
+    function isValidEmailAccount(data) {
+      return data.uid is string && data.uid == request.auth.uid &&
+             data.email is string && isValidEmail(data.email) &&
+             data.provider in ['gmail', 'outlook', 'smtp'] &&
+             data.status in ['active', 'error', 'paused'];
+    }
+
+    function isValidSequence(data) {
+      return data.uid is string && data.uid == request.auth.uid &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             data.status in ['draft', 'active', 'paused', 'completed'];
+    }
+
+    function isValidLead(data) {
+      return data.uid is string && data.uid == request.auth.uid &&
+             data.email is string && isValidEmail(data.email);
+    }
+
+    // Rules
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidUser(request.resource.data);
+      allow update: if isOwner(userId) && isValidUser(request.resource.data);
+    }
+
+    match /emailAccounts/{accountId} {
+      allow read: if isDocOwner();
+      allow create: if isAuthenticated() && isValidEmailAccount(request.resource.data);
+      allow update: if isDocOwner() && isValidEmailAccount(request.resource.data);
+      allow delete: if isDocOwner();
+    }
+
+    match /sequences/{sequenceId} {
+      allow read: if isDocOwner();
+      allow create: if isAuthenticated() && isValidSequence(request.resource.data);
+      allow update: if isDocOwner() && isValidSequence(request.resource.data);
+      allow delete: if isDocOwner();
+
+      match /steps/{stepId} {
+        // Steps are nested, but we still check sequence ownership
+        function isSequenceOwner() {
+          return isAuthenticated() && get(/databases/$(database)/documents/sequences/$(sequenceId)).data.uid == request.auth.uid;
+        }
+        allow read: if isSequenceOwner();
+        allow write: if isSequenceOwner();
+      }
+    }
+
+    match /leads/{leadId} {
+      allow read: if isDocOwner();
+      allow create: if isAuthenticated() && isValidLead(request.resource.data);
+      allow update: if isDocOwner() && isValidLead(request.resource.data);
+      allow delete: if isDocOwner();
+    }
+
+    match /sequenceRecipients/{recipientId} {
+      // Recipients are tied to sequences. We check sequence ownership.
+      function isSequenceOwnerForRecipient(data) {
+        return isAuthenticated() && get(/databases/$(database)/documents/sequences/$(data.sequenceId)).data.uid == request.auth.uid;
+      }
+      allow read: if isAuthenticated() && isSequenceOwnerForRecipient(resource.data);
+      allow create: if isAuthenticated() && isSequenceOwnerForRecipient(request.resource.data);
+      allow update: if isAuthenticated() && isSequenceOwnerForRecipient(resource.data);
+      allow delete: if isAuthenticated() && isSequenceOwnerForRecipient(resource.data);
+    }
+  }
+}
